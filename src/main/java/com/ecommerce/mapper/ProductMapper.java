@@ -1,6 +1,7 @@
 package com.ecommerce.mapper;
 
 import com.ecommerce.product.dto.CreateProductRequest;
+import com.ecommerce.product.dto.ProductImageResponse;
 import com.ecommerce.product.dto.ProductResponse;
 import com.ecommerce.product.entity.ProductEntity;
 import com.ecommerce.product.entity.ProductImageEntity;
@@ -23,8 +24,10 @@ public interface ProductMapper {
     @Mapping(source = "category.id", target = "categoryId")
     @Mapping(source = "category.name", target = "categoryName")
     @Mapping(source = "seller.id", target = "sellerId")
+    @Mapping(source = "inventory.quantity", target = "quantity")
     @Mapping(expression = "java(entity.getSeller() != null ? (entity.getSeller().getFirstName() + (entity.getSeller().getLastName() != null ? \" \" + entity.getSeller().getLastName() : \"\")) : null)", target = "sellerName")
     @Mapping(target = "images", expression = "java(mapImages(entity.getImages()))")
+    @Mapping(target = "imageDetails", expression = "java(mapImageDetails(entity.getImages()))")
     ProductResponse toResponse(ProductEntity entity);
 
     default List<String> mapImages(List<ProductImageEntity> images) {
@@ -35,6 +38,21 @@ public interface ProductMapper {
 
         return images.stream()
                 .map(ProductImageEntity::getImageUrl)
+                .toList();
+    }
+
+    default List<ProductImageResponse> mapImageDetails(List<ProductImageEntity> images) {
+
+        if (images == null) {
+            return Collections.emptyList();
+        }
+
+        return images.stream()
+                .map(img -> ProductImageResponse.builder()
+                        .id(img.getId())
+                        .imageUrl(img.getImageUrl())
+                        .primary(Boolean.TRUE.equals(img.getPrimary()))
+                        .build())
                 .toList();
     }
 

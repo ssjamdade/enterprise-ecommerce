@@ -26,4 +26,5 @@ public class ProductResponse {
     private String sellerName;
 
     private List<String> images;
+    private List<ProductImageResponse> imageDetails;
 }

@@ -1,5 +1,6 @@
 package com.ecommerce.product.repository;
 
+import com.ecommerce.auth.entity.UserEntity;
 import com.ecommerce.product.entity.ProductEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,4 +14,5 @@ public interface ProductRepo extends JpaRepository<ProductEntity, Long>,
 
     Page<ProductEntity> findAllBySellerId(Long sellerId, Pageable pageable);
 
+    Page<ProductEntity> findBySeller(UserEntity currentUser, Pageable pageable);
 }

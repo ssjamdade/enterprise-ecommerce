@@ -1,5 +1,6 @@
 package com.ecommerce.product.service.impl;
 
+import com.ecommerce.auth.entity.RoleEntity;
 import com.ecommerce.auth.entity.UserEntity;
 import com.ecommerce.category.entity.CategoryEntity;
 import com.ecommerce.category.repository.CategoryRepo;
@@ -21,11 +22,14 @@ import com.ecommerce.product.specification.ProductSpecification;
 import com.ecommerce.security.SecurityUtils;
 import com.ecommerce.seller.service.SellerKycService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -63,6 +67,13 @@ public class ProductServiceImpl implements ProductService {
         product.setCategory(category);
         product.setSeller(currentUser);
 
+        InventoryEntity inventory = InventoryEntity.builder()
+                .product(product)
+                .quantity(request.getQuantity())
+                .build();
+
+        product.setInventory(inventory);
+
         productRepository.save(product);
 
         return productMapper.toResponse(product);
@@ -74,22 +85,37 @@ public class ProductServiceImpl implements ProductService {
         ProductEntity product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
 
-        CategoryEntity category = categoryRepository.findById(request.getCategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found."));
-
         if (!sellerKycService.isCurrentUserApprovedSeller()) {
             throw new UnauthorizedException("Only verified sellers can update products.");
         }
 
+        UserEntity currentUser = securityUtils.getCurrentUser();
+        boolean isAdmin = currentUser.getRoles() != null && currentUser.getRoles().stream()
+                .anyMatch(r -> r.getName() == RoleEntity.Role.ROLE_ADMIN);
+
+        if (!isAdmin && (product.getSeller() == null || !product.getSeller().getId().equals(currentUser.getId()))) {
+            throw new UnauthorizedException("You are not authorized to edit this product.");
+        }
+
+        CategoryEntity category = categoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found."));
+
         productMapper.updateEntity(request, product);
         product.setCategory(category);
+        if (product.getActive() == null) {
+            product.setActive(true);
+        }
 
-        InventoryEntity inventory = InventoryEntity.builder()
-                .product(product)
-                .quantity(request.getQuantity())
-                .build();
+        if (product.getInventory() != null) {
+            product.getInventory().setQuantity(request.getQuantity());
+        } else {
+            InventoryEntity inventory = InventoryEntity.builder()
+                    .product(product)
+                    .quantity(request.getQuantity())
+                    .build();
+            product.setInventory(inventory);
+        }
 
-        product.setInventory(inventory);
         productRepository.save(product);
 
         return productMapper.toResponse(product);
@@ -101,7 +127,22 @@ public class ProductServiceImpl implements ProductService {
         ProductEntity product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
 
-        productRepository.delete(product);
+        UserEntity currentUser = securityUtils.getCurrentUser();
+        boolean isAdmin = currentUser.getRoles() != null && currentUser.getRoles().stream()
+                .anyMatch(r -> r.getName() == RoleEntity.Role.ROLE_ADMIN);
+
+        if (!isAdmin && (product.getSeller() == null || !product.getSeller().getId().equals(currentUser.getId()))) {
+            throw new UnauthorizedException("You are not authorized to delete this product.");
+        }
+
+        try {
+            productRepository.delete(product);
+            productRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            // If historical orders reference this product, soft-delete by deactivating it
+            product.setActive(false);
+            productRepository.save(product);
+        }
     }
 
     @Override
@@ -132,26 +173,30 @@ public class ProductServiceImpl implements ProductService {
     @Transactional(readOnly = true)
     public Page<ProductResponse> getMyProducts(Pageable pageable) {
         UserEntity currentUser = securityUtils.getCurrentUser();
-        return productRepository.findAllBySellerId(currentUser.getId(), pageable)
+        return productRepository.findBySeller(currentUser, pageable)
                 .map(productMapper::toResponse);
     }
 
     @Override
     @Transactional
     public ProductResponse uploadImages(Long productId, MultipartFile[] files) {
+
         ProductEntity product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
 
-        for (MultipartFile file : files) {
-            String imageUrl = imageService.upload(file);
+        verifyProductOwnership(product, "You are not authorized to upload images for this product.");
 
-            ProductImageEntity image = ProductImageEntity.builder()
-                    .imageUrl(imageUrl)
-                    .primary(product.getImages().isEmpty())
+        List<String> imageUrls = imageService.uploadImages(files, "products");
+        boolean hasPrimary = product.getImages().stream()
+                .anyMatch(img -> Boolean.TRUE.equals(img.getPrimary()));
+
+        for (int i = 0; i < imageUrls.size(); i++) {
+            ProductImageEntity imageEntity = ProductImageEntity.builder()
+                    .imageUrl(imageUrls.get(i))
+                    .primary(!hasPrimary && i == 0)
                     .product(product)
                     .build();
-
-            product.getImages().add(image);
+            product.getImages().add(imageEntity);
         }
 
         productRepository.save(product);
@@ -165,8 +210,20 @@ public class ProductServiceImpl implements ProductService {
         ProductImageEntity image = productImageRepo.findById(imageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Image not found."));
 
+        ProductEntity product = image.getProduct();
+        verifyProductOwnership(product, "You are not authorized to delete this product image.");
+
+        boolean wasPrimary = Boolean.TRUE.equals(image.getPrimary());
         imageService.delete(image.getImageUrl());
+
+        product.getImages().remove(image);
         productImageRepo.delete(image);
+
+        if (wasPrimary && !product.getImages().isEmpty()) {
+            product.getImages().get(0).setPrimary(true);
+        }
+
+        productRepository.save(product);
     }
 
     @Override
@@ -176,9 +233,21 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Image not found."));
 
         ProductEntity product = image.getProduct();
+        verifyProductOwnership(product, "You are not authorized to update this product's primary image.");
+
         product.getImages().forEach(img -> img.setPrimary(false));
         image.setPrimary(true);
 
         productRepository.save(product);
+    }
+
+    private void verifyProductOwnership(ProductEntity product, String errorMessage) {
+        UserEntity currentUser = securityUtils.getCurrentUser();
+        boolean isAdmin = currentUser.getRoles() != null && currentUser.getRoles().stream()
+                .anyMatch(r -> r.getName() == RoleEntity.Role.ROLE_ADMIN);
+
+        if (!isAdmin && (product.getSeller() == null || !product.getSeller().getId().equals(currentUser.getId()))) {
+            throw new UnauthorizedException(errorMessage);
+        }
     }
 }
