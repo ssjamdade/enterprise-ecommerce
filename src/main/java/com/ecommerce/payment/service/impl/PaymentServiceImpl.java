@@ -40,6 +40,9 @@ public class PaymentServiceImpl implements PaymentService {
     private final InventoryRepo inventoryRepo;
     private final PaymentMapper paymentMapper;
 
+    @Value("${razorpay.key-id}")
+    private String razorpayKeyId;
+
     @Value("${razorpay.key-secret}")
     private String razorpayKeySecret;
 
@@ -93,6 +96,7 @@ public class PaymentServiceImpl implements PaymentService {
                     .razorpayOrderId(payment.getRazorpayOrderId())
                     .amount(payment.getAmount())
                     .currency(payment.getCurrency())
+                    .razorpayKeyId(razorpayKeyId)
                     .build();
 
         } catch (RazorpayException e) {
