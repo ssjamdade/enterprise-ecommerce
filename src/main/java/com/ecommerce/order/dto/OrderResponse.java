@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
@@ -25,4 +26,12 @@ public class OrderResponse {
     private String shippingState;
     private String shippingPincode;
     private String shippingCountry;
+
+    private String trackingNumber;
+    private String carrierName;
+    private String cancellationReason;
+    private LocalDateTime cancelledAt;
+    private LocalDateTime shippedAt;
+    private LocalDateTime deliveredAt;
+    private LocalDateTime createdAt;
 }

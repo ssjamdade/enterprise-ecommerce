@@ -13,6 +13,7 @@ public class OrderItemResponse {
 
     private Long productId;
     private String productName;
+    private Long sellerId;
     private BigDecimal price;
     private Integer quantity;
     private BigDecimal subtotal;

@@ -1,8 +1,10 @@
 package com.ecommerce.order.controller;
 
 import com.ecommerce.common.response.ApiResponse;
+import com.ecommerce.order.dto.CancelOrderRequest;
 import com.ecommerce.order.dto.CreateOrderRequest;
 import com.ecommerce.order.dto.OrderResponse;
+import com.ecommerce.order.dto.UpdateOrderStatusRequest;
 import com.ecommerce.order.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,30 @@ public class OrderController {
         );
     }
 
+    @GetMapping("/my-orders")
+    public ResponseEntity<ApiResponse<List<OrderResponse>>> getMyOrders() {
+
+        return ResponseEntity.ok(
+                ApiResponse.<List<OrderResponse>>builder()
+                        .success(true)
+                        .message("Orders fetched successfully.")
+                        .data(orderService.getMyOrders())
+                        .build()
+        );
+    }
+
+    @GetMapping("/seller-orders")
+    public ResponseEntity<ApiResponse<List<OrderResponse>>> getSellerOrders() {
+
+        return ResponseEntity.ok(
+                ApiResponse.<List<OrderResponse>>builder()
+                        .success(true)
+                        .message("Seller orders fetched successfully.")
+                        .data(orderService.getSellerOrders())
+                        .build()
+        );
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<OrderResponse>> getById(
             @PathVariable Long id) {
@@ -44,14 +70,30 @@ public class OrderController {
         );
     }
 
-    @GetMapping("/my-orders")
-    public ResponseEntity<ApiResponse<List<OrderResponse>>> getMyOrders() {
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<ApiResponse<OrderResponse>> cancelOrder(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) CancelOrderRequest request) {
 
         return ResponseEntity.ok(
-                ApiResponse.<List<OrderResponse>>builder()
+                ApiResponse.<OrderResponse>builder()
                         .success(true)
-                        .message("Orders fetched successfully.")
-                        .data(orderService.getMyOrders())
+                        .message("Order cancelled successfully.")
+                        .data(orderService.cancelOrder(id, request))
+                        .build()
+        );
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApiResponse<OrderResponse>> updateOrderStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateOrderStatusRequest request) {
+
+        return ResponseEntity.ok(
+                ApiResponse.<OrderResponse>builder()
+                        .success(true)
+                        .message("Order status updated successfully.")
+                        .data(orderService.updateOrderStatus(id, request))
                         .build()
         );
     }

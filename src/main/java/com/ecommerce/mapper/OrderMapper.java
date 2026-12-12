@@ -13,5 +13,7 @@ public interface OrderMapper {
     @Mapping(source = "user.id", target = "userId")
     OrderResponse toResponse(OrderEntity entity);
 
+    @Mapping(source = "product.id", target = "productId")
+    @Mapping(source = "product.seller.id", target = "sellerId")
     OrderItemResponse toItemResponse(OrderItemEntity entity);
 }
