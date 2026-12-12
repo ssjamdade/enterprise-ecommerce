@@ -15,4 +15,20 @@ public class SecurityUtils {
 
         return (UserEntity) authentication.getPrincipal();
     }
+
+    public UserEntity getCurrentUserOrNull() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return null;
+        }
+
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof UserEntity user) {
+            return user;
+        }
+
+        return null;
+    }
 }

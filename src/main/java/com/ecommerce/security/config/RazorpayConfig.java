@@ -14,6 +14,6 @@ public class RazorpayConfig {
             @Value("${razorpay.key-id}") String keyId,
             @Value("${razorpay.key-secret}") String keySecret) throws RazorpayException {
 
-        return new RazorpayClient(keyId, keySecret);
+        return new RazorpayClient(keyId.trim(), keySecret.trim());
     }
 }

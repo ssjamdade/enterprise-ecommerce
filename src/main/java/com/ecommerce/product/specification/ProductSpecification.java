@@ -57,6 +57,14 @@ public final class ProductSpecification {
                 );
             }
 
+            if (request.getMinRating() != null) {
+
+                predicates.add(
+                        cb.greaterThanOrEqualTo(root.get("averageRating"),
+                                request.getMinRating())
+                );
+            }
+
             if (request.getActive() != null) {
 
                 predicates.add(

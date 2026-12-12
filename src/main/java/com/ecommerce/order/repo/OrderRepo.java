@@ -22,4 +22,18 @@ public interface OrderRepo extends JpaRepository<OrderEntity, Long> {
             OrderEntity.PaymentStatus paymentStatus,
             LocalDateTime cutoff
     );
+
+    @Query("""
+            SELECT CASE WHEN COUNT(o) > 0 THEN TRUE ELSE FALSE END
+            FROM OrderEntity o
+            JOIN o.items i
+            WHERE o.user.id = :userId
+              AND i.product.id = :productId
+              AND o.status = :status
+            """)
+    boolean hasUserPurchasedProductWithStatus(
+            @Param("userId") Long userId,
+            @Param("productId") Long productId,
+            @Param("status") OrderEntity.OrderStatus status
+    );
 }

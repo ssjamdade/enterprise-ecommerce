@@ -21,6 +21,7 @@ import com.razorpay.RazorpayClient;
 import com.razorpay.RazorpayException;
 import com.razorpay.Utils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
@@ -67,6 +69,18 @@ public class PaymentServiceImpl implements PaymentService {
             throw new BadRequestException("Order is already paid.");
         }
 
+        if (razorpayKeyId == null || razorpayKeyId.isBlank()
+                || razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
+            throw new BadRequestException("Razorpay credentials are not configured on the server.");
+        }
+
+        long amountInPaise = order.getTotalAmount()
+                .multiply(BigDecimal.valueOf(100))
+                .longValue();
+        if (amountInPaise < 100) {
+            throw new BadRequestException("Order amount must be at least ₹1.00 for Razorpay payment.");
+        }
+
         PaymentEntity payment = paymentRepo.findByOrderId(orderId)
                 .orElseGet(() -> PaymentEntity.builder()
                         .order(order)
@@ -75,14 +89,22 @@ public class PaymentServiceImpl implements PaymentService {
                         .status(PaymentEntity.PaymentStatus.PENDING)
                         .build());
 
+        if (payment.getRazorpayOrderId() != null
+                && !payment.getRazorpayOrderId().isBlank()
+                && payment.getStatus() == PaymentEntity.PaymentStatus.PENDING
+                && payment.getAmount().compareTo(order.getTotalAmount()) == 0) {
+            return PaymentResponse.builder()
+                    .paymentId(payment.getId())
+                    .razorpayOrderId(payment.getRazorpayOrderId())
+                    .amount(payment.getAmount())
+                    .currency(payment.getCurrency())
+                    .razorpayKeyId(razorpayKeyId.trim())
+                    .build();
+        }
+
         try {
             JSONObject options = new JSONObject();
-            options.put(
-                    "amount",
-                    order.getTotalAmount()
-                            .multiply(BigDecimal.valueOf(100))
-                            .longValue()
-            );
+            options.put("amount", amountInPaise);
             options.put("currency", "INR");
             options.put("receipt", "order_" + order.getId());
 
@@ -96,11 +118,13 @@ public class PaymentServiceImpl implements PaymentService {
                     .razorpayOrderId(payment.getRazorpayOrderId())
                     .amount(payment.getAmount())
                     .currency(payment.getCurrency())
-                    .razorpayKeyId(razorpayKeyId)
+                    .razorpayKeyId(razorpayKeyId.trim())
                     .build();
 
         } catch (RazorpayException e) {
-            throw new BadRequestException("Unable to create Razorpay order.");
+            log.error("Razorpay order creation failed for orderId={} (amountInPaise={}): {}",
+                    orderId, amountInPaise, e.getMessage(), e);
+            throw new BadRequestException("Unable to create Razorpay order: " + e.getMessage());
         }
     }
 

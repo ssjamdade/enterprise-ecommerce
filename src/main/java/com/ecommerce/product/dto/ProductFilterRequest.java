@@ -17,5 +17,7 @@ public class ProductFilterRequest {
 
     private BigDecimal maxPrice;
 
+    private BigDecimal minRating;
+
     private Boolean active;
 }

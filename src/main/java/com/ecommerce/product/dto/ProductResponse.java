@@ -20,6 +20,9 @@ public class ProductResponse {
     private Integer quantity;
     private Boolean active;
 
+    private BigDecimal averageRating;
+    private Integer reviewCount;
+
     private Long categoryId;
     private String categoryName;
     private Long sellerId;

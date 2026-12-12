@@ -19,6 +19,9 @@ public interface ProductMapper {
     @Mapping(target = "category", ignore = true)
     @Mapping(target = "images", ignore = true)
     @Mapping(target = "seller", ignore = true)
+    @Mapping(target = "inventory", ignore = true)
+    @Mapping(target = "averageRating", ignore = true)
+    @Mapping(target = "reviewCount", ignore = true)
     ProductEntity toEntity(CreateProductRequest request);
 
     @Mapping(source = "category.id", target = "categoryId")
@@ -62,5 +65,9 @@ public interface ProductMapper {
     @Mapping(target = "images", ignore = true)
     @Mapping(target = "seller", ignore = true)
     @Mapping(target = "inventory", ignore = true)
+    @Mapping(target = "averageRating", ignore = true)
+    @Mapping(target = "reviewCount", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
     void updateEntity(CreateProductRequest request, @MappingTarget ProductEntity entity);
 }
