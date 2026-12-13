@@ -188,9 +188,18 @@ public class OrderServiceImpl implements OrderService {
             throw new UnauthorizedException("You are not authorized to cancel this order.");
         }
 
+        String defaultReason;
+        if (securityUtils.isActingAsAdmin() && isAdmin) {
+            defaultReason = "Cancelled by administrator";
+        } else if (securityUtils.isActingAsSeller() && isSellerOfOrder) {
+            defaultReason = "Cancelled by seller";
+        } else {
+            defaultReason = "Cancelled by customer";
+        }
+
         String reason = (request != null && request.getReason() != null && !request.getReason().isBlank())
                 ? request.getReason().trim()
-                : (isOwner ? "Cancelled by customer" : "Cancelled by seller/admin");
+                : defaultReason;
 
         performOrderCancellation(order, reason);
 
@@ -284,6 +293,47 @@ public class OrderServiceImpl implements OrderService {
                 .stream()
                 .map(orderMapper::toResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse confirmOrderPayment(Long id) {
+        UserEntity currentUser = securityUtils.getCurrentUser();
+        if (!hasRole(currentUser, RoleEntity.Role.ROLE_ADMIN)) {
+            throw new UnauthorizedException("Only administrators can manually confirm order payment.");
+        }
+
+        OrderEntity order = orderRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found."));
+
+        if (order.getStatus() == OrderEntity.OrderStatus.CANCELLED) {
+            throw new BadRequestException("Cannot confirm payment for a cancelled order.");
+        }
+        if (order.getPaymentStatus() == OrderEntity.PaymentStatus.PAID) {
+            throw new BadRequestException("Order payment is already marked as PAID.");
+        }
+
+        for (OrderItemEntity item : order.getItems()) {
+            InventoryEntity inventory = inventoryRepo.findByProductIdForUpdate(item.getProduct().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Inventory not found for product: " + item.getProduct().getId()));
+
+            int qty = item.getQuantity();
+            inventory.setQuantity(Math.max(0, inventory.getQuantity() - qty));
+            inventory.setReservedQuantity(Math.max(0, inventory.getReservedQuantity() - qty));
+            inventoryRepo.save(inventory);
+        }
+
+        paymentRepo.findByOrderId(order.getId()).ifPresent(payment -> {
+            payment.setStatus(PaymentEntity.PaymentStatus.PAID);
+            paymentRepo.save(payment);
+        });
+
+        order.setPaymentStatus(OrderEntity.PaymentStatus.PAID);
+        if (order.getStatus() == OrderEntity.OrderStatus.PENDING) {
+            order.setStatus(OrderEntity.OrderStatus.CONFIRMED);
+        }
+
+        return orderMapper.toResponse(orderRepo.save(order));
     }
 
     @Override

@@ -5,9 +5,7 @@ import com.ecommerce.order.dto.OrderResponse;
 import com.ecommerce.order.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -25,6 +23,17 @@ public class AdminOrderController {
                         .success(true)
                         .message("All orders fetched successfully.")
                         .data(orderService.getAllOrders())
+                        .build()
+        );
+    }
+
+    @PostMapping("/{id}/confirm-payment")
+    public ResponseEntity<ApiResponse<OrderResponse>> confirmOrderPayment(@PathVariable Long id) {
+        return ResponseEntity.ok(
+                ApiResponse.<OrderResponse>builder()
+                        .success(true)
+                        .message("Order payment confirmed successfully.")
+                        .data(orderService.confirmOrderPayment(id))
                         .build()
         );
     }

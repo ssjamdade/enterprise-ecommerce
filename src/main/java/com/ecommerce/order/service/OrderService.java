@@ -23,5 +23,7 @@ public interface OrderService {
 
     List<OrderResponse> getAllOrders();
 
+    OrderResponse confirmOrderPayment(Long id);
+
     int releaseExpiredUnpaidOrders();
 }

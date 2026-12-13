@@ -68,6 +68,7 @@ public class ReviewServiceImpl implements ReviewService {
         }
 
         UserEntity currentUser = securityUtils.getCurrentUserOrNull();
+        boolean actingAsSeller = securityUtils.isActingAsSeller();
         boolean canReview = false;
         ReviewResponse myReview = null;
 
@@ -76,10 +77,7 @@ public class ReviewServiceImpl implements ReviewService {
                     .map(this::toResponse)
                     .orElse(null);
 
-            boolean isSellerOfProduct = product.getSeller() != null
-                    && product.getSeller().getId().equals(currentUser.getId());
-
-            if (!isSellerOfProduct && myReview == null) {
+            if (!actingAsSeller && myReview == null) {
                 canReview = orderRepo.hasUserPurchasedProductWithStatus(
                         currentUser.getId(),
                         productId,
@@ -100,14 +98,14 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional
     public ReviewResponse createReview(Long productId, CreateReviewRequest request) {
+        if (securityUtils.isActingAsSeller()) {
+            throw new UnauthorizedException("Sellers cannot submit reviews while operating in Seller mode. Switch to Customer mode.");
+        }
+
         ProductEntity product = productRepo.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
 
         UserEntity currentUser = securityUtils.getCurrentUser();
-
-        if (product.getSeller() != null && product.getSeller().getId().equals(currentUser.getId())) {
-            throw new BadRequestException("Sellers cannot review their own products.");
-        }
 
         if (reviewRepo.existsByProductIdAndUserId(productId, currentUser.getId())) {
             throw new ResourceAlreadyExistsException("You have already reviewed this product. Please edit your existing review instead.");
@@ -141,6 +139,10 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional
     public ReviewResponse updateReview(Long reviewId, CreateReviewRequest request) {
+        if (securityUtils.isActingAsSeller()) {
+            throw new UnauthorizedException("Sellers cannot edit reviews while operating in Seller mode. Switch to Customer mode.");
+        }
+
         ProductReviewEntity review = reviewRepo.findById(reviewId)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found."));
 
@@ -162,14 +164,19 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional
     public void deleteReview(Long reviewId) {
+        if (securityUtils.isActingAsSeller()) {
+            throw new UnauthorizedException("Sellers are not permitted to delete reviews.");
+        }
+
         ProductReviewEntity review = reviewRepo.findById(reviewId)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found."));
 
         UserEntity currentUser = securityUtils.getCurrentUser();
-        boolean isAdmin = currentUser.getRoles() != null && currentUser.getRoles().stream()
-                .anyMatch(r -> r.getName() == RoleEntity.Role.ROLE_ADMIN);
+        boolean isActingAdmin = securityUtils.isActingAsAdmin()
+                && currentUser.getRoles() != null
+                && currentUser.getRoles().stream().anyMatch(r -> r.getName() == RoleEntity.Role.ROLE_ADMIN);
 
-        if (!isAdmin && !review.getUser().getId().equals(currentUser.getId())) {
+        if (!isActingAdmin && !review.getUser().getId().equals(currentUser.getId())) {
             throw new UnauthorizedException("You are not authorized to delete this review.");
         }
 
