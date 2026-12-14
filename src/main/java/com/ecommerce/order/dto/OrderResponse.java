@@ -14,6 +14,9 @@ public class OrderResponse {
 
     private Long id;
     private Long userId;
+    private BigDecimal subtotalAmount;
+    private BigDecimal discountAmount;
+    private String couponCode;
     private BigDecimal totalAmount;
     private OrderEntity.OrderStatus status;
     private OrderEntity.PaymentStatus paymentStatus;

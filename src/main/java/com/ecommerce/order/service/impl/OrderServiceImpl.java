@@ -10,6 +10,7 @@ import com.ecommerce.cart.repository.CartRepo;
 import com.ecommerce.common.exception.BadRequestException;
 import com.ecommerce.common.exception.ResourceNotFoundException;
 import com.ecommerce.common.exception.UnauthorizedException;
+import com.ecommerce.coupon.service.CouponService;
 import com.ecommerce.mapper.OrderMapper;
 import com.ecommerce.order.dto.CancelOrderRequest;
 import com.ecommerce.order.dto.CreateOrderRequest;
@@ -51,6 +52,7 @@ public class OrderServiceImpl implements OrderService {
     private final PaymentRepo paymentRepo;
     private final SellerKycService sellerKycService;
     private final RazorpayClient razorpayClient;
+    private final CouponService couponService;
 
     @Override
     @Transactional
@@ -82,6 +84,8 @@ public class OrderServiceImpl implements OrderService {
                 .shippingCountry(address.getCountry())
                 .status(OrderEntity.OrderStatus.PENDING)
                 .paymentStatus(OrderEntity.PaymentStatus.PENDING)
+                .subtotalAmount(BigDecimal.ZERO)
+                .discountAmount(BigDecimal.ZERO)
                 .totalAmount(BigDecimal.ZERO)
                 .build();
 
@@ -129,9 +133,24 @@ public class OrderServiceImpl implements OrderService {
             total = total.add(subtotal);
         }
 
+        order.setSubtotalAmount(total);
+        order.setDiscountAmount(BigDecimal.ZERO);
         order.setTotalAmount(total);
 
-        orderRepo.save(order);
+        order = orderRepo.save(order);
+
+        if (request.getCouponCode() != null && !request.getCouponCode().isBlank()) {
+            BigDecimal discount = couponService.redeemCouponForOrder(
+                    request.getCouponCode(),
+                    user,
+                    order,
+                    total
+            );
+            order.setCouponCode(request.getCouponCode().trim().toUpperCase());
+            order.setDiscountAmount(discount);
+            order.setTotalAmount(total.subtract(discount).max(BigDecimal.ZERO));
+            order = orderRepo.save(order);
+        }
 
         cart.getItems().clear();
 
@@ -408,6 +427,8 @@ public class OrderServiceImpl implements OrderService {
                 order.setPaymentStatus(OrderEntity.PaymentStatus.FAILED);
             }
         }
+
+        couponService.releaseCouponUsageForOrder(order);
 
         order.setStatus(OrderEntity.OrderStatus.CANCELLED);
         order.setCancellationReason(reason);
