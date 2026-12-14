@@ -1,6 +1,7 @@
 package com.ecommerce.payment.service.impl;
 
 import com.ecommerce.auth.entity.UserEntity;
+import com.ecommerce.cart.repository.CartRepo;
 import com.ecommerce.common.exception.BadRequestException;
 import com.ecommerce.common.exception.ResourceNotFoundException;
 import com.ecommerce.mapper.PaymentMapper;
@@ -41,6 +42,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final RazorpayClient razorpayClient;
     private final InventoryRepo inventoryRepo;
     private final PaymentMapper paymentMapper;
+    private final CartRepo cartRepo;
 
     @Value("${razorpay.key-id}")
     private String razorpayKeyId;
@@ -174,6 +176,7 @@ public class PaymentServiceImpl implements PaymentService {
             order.setStatus(OrderEntity.OrderStatus.CONFIRMED);
 
             finalizeInventory(order);
+            clearUserCart(order);
 
             paymentRepo.save(payment);
             orderRepo.save(order);
@@ -257,6 +260,7 @@ public class PaymentServiceImpl implements PaymentService {
         order.setStatus(OrderEntity.OrderStatus.CONFIRMED);
 
         finalizeInventory(order);
+        clearUserCart(order);
 
         paymentRepo.save(payment);
         orderRepo.save(order);
@@ -332,5 +336,15 @@ public class PaymentServiceImpl implements PaymentService {
 
             inventoryRepo.save(inventory);
         }
+    }
+
+    private void clearUserCart(OrderEntity order) {
+        if (order.getUser() == null) {
+            return;
+        }
+        cartRepo.findByUserId(order.getUser().getId()).ifPresent(cart -> {
+            cart.getItems().clear();
+            cartRepo.save(cart);
+        });
     }
 }

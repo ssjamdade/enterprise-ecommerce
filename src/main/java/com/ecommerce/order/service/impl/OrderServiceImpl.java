@@ -152,8 +152,6 @@ public class OrderServiceImpl implements OrderService {
             order = orderRepo.save(order);
         }
 
-        cart.getItems().clear();
-
         return orderMapper.toResponse(order);
     }
 
@@ -351,6 +349,11 @@ public class OrderServiceImpl implements OrderService {
         if (order.getStatus() == OrderEntity.OrderStatus.PENDING) {
             order.setStatus(OrderEntity.OrderStatus.CONFIRMED);
         }
+
+        cartRepo.findByUserId(order.getUser().getId()).ifPresent(cart -> {
+            cart.getItems().clear();
+            cartRepo.save(cart);
+        });
 
         return orderMapper.toResponse(orderRepo.save(order));
     }
