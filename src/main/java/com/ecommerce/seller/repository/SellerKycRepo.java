@@ -25,4 +25,6 @@ public interface SellerKycRepo extends JpaRepository<SellerKycEntity, Long> {
 
     @EntityGraph(attributePaths = {"user"})
     Page<SellerKycEntity> findAll(Pageable pageable);
+
+    long countByOverallStatus(String overallStatus);
 }

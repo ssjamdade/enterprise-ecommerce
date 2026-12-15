@@ -241,6 +241,31 @@ public class ProductServiceImpl implements ProductService {
         productRepository.save(product);
     }
 
+    @Override
+    @Transactional
+    public ProductResponse updateStock(Long productId, Integer quantity) {
+        ProductEntity product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+
+        verifyProductOwnership(product, "You are not authorized to update stock for this product.");
+
+        if (!sellerKycService.isCurrentUserApprovedSeller()) {
+            throw new UnauthorizedException("Only verified sellers can update product inventory.");
+        }
+
+        if (product.getInventory() != null) {
+            product.getInventory().setQuantity(quantity);
+        } else {
+            InventoryEntity inventory = InventoryEntity.builder()
+                    .product(product)
+                    .quantity(quantity)
+                    .build();
+            product.setInventory(inventory);
+        }
+
+        return productMapper.toResponse(productRepository.save(product));
+    }
+
     private void verifyProductOwnership(ProductEntity product, String errorMessage) {
         UserEntity currentUser = securityUtils.getCurrentUser();
         boolean isAdmin = currentUser.getRoles() != null && currentUser.getRoles().stream()

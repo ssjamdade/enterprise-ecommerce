@@ -4,6 +4,7 @@ import com.ecommerce.common.response.ApiResponse;
 import com.ecommerce.product.dto.CreateProductRequest;
 import com.ecommerce.product.dto.ProductFilterRequest;
 import com.ecommerce.product.dto.ProductResponse;
+import com.ecommerce.product.dto.UpdateStockRequest;
 import com.ecommerce.product.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -143,6 +144,20 @@ public class ProductController {
                 ApiResponse.<Void>builder()
                         .success(true)
                         .message("Primary image updated successfully.")
+                        .build()
+        );
+    }
+
+    @PatchMapping("/{id}/stock")
+    public ResponseEntity<ApiResponse<ProductResponse>> updateStock(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateStockRequest request) {
+
+        return ResponseEntity.ok(
+                ApiResponse.<ProductResponse>builder()
+                        .success(true)
+                        .message("Product stock updated successfully.")
+                        .data(productService.updateStock(id, request.getQuantity()))
                         .build()
         );
     }

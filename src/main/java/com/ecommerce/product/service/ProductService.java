@@ -28,6 +28,8 @@ public interface ProductService {
 
     void setPrimaryImage(Long imageId);
 
+    ProductResponse updateStock(Long productId, Integer quantity);
+
     Page<ProductResponse> getMyProducts(Pageable pageable);
 
 }
