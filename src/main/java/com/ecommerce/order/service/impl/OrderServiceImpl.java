@@ -12,6 +12,7 @@ import com.ecommerce.common.exception.ResourceNotFoundException;
 import com.ecommerce.common.exception.UnauthorizedException;
 import com.ecommerce.coupon.service.CouponService;
 import com.ecommerce.mapper.OrderMapper;
+import com.ecommerce.notification.service.DomainNotificationService;
 import com.ecommerce.order.dto.CancelOrderRequest;
 import com.ecommerce.order.dto.CreateOrderRequest;
 import com.ecommerce.order.dto.OrderResponse;
@@ -36,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -44,6 +46,7 @@ import java.util.List;
 public class OrderServiceImpl implements OrderService {
 
     private final OrderMapper orderMapper;
+    private final DomainNotificationService domainNotificationService;
     private final SecurityUtils securityUtils;
     private final CartRepo cartRepo;
     private final InventoryRepo inventoryRepo;
@@ -220,7 +223,9 @@ public class OrderServiceImpl implements OrderService {
 
         performOrderCancellation(order, reason);
 
-        return orderMapper.toResponse(orderRepo.save(order));
+        OrderEntity saved = orderRepo.save(order);
+        domainNotificationService.notifyOrderStatusChange(saved);
+        return orderMapper.toResponse(saved);
     }
 
     @Override
@@ -270,7 +275,9 @@ public class OrderServiceImpl implements OrderService {
                     ? request.getReason().trim()
                     : "Cancelled during fulfillment";
             performOrderCancellation(order, reason);
-            return orderMapper.toResponse(orderRepo.save(order));
+            OrderEntity savedCancelled = orderRepo.save(order);
+            domainNotificationService.notifyOrderStatusChange(savedCancelled);
+            return orderMapper.toResponse(savedCancelled);
         }
 
         if (order.getPaymentStatus() != OrderEntity.PaymentStatus.PAID) {
@@ -300,7 +307,9 @@ public class OrderServiceImpl implements OrderService {
         }
 
         order.setStatus(targetStatus);
-        return orderMapper.toResponse(orderRepo.save(order));
+        OrderEntity savedUpdated = orderRepo.save(order);
+        domainNotificationService.notifyOrderStatusChange(savedUpdated);
+        return orderMapper.toResponse(savedUpdated);
     }
 
     @Override
@@ -330,6 +339,7 @@ public class OrderServiceImpl implements OrderService {
             throw new BadRequestException("Order payment is already marked as PAID.");
         }
 
+        List<InventoryEntity> updatedInventories = new ArrayList<>();
         for (OrderItemEntity item : order.getItems()) {
             InventoryEntity inventory = inventoryRepo.findByProductIdForUpdate(item.getProduct().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Inventory not found for product: " + item.getProduct().getId()));
@@ -337,7 +347,7 @@ public class OrderServiceImpl implements OrderService {
             int qty = item.getQuantity();
             inventory.setQuantity(Math.max(0, inventory.getQuantity() - qty));
             inventory.setReservedQuantity(Math.max(0, inventory.getReservedQuantity() - qty));
-            inventoryRepo.save(inventory);
+            updatedInventories.add(inventoryRepo.save(inventory));
         }
 
         paymentRepo.findByOrderId(order.getId()).ifPresent(payment -> {
@@ -355,7 +365,9 @@ public class OrderServiceImpl implements OrderService {
             cartRepo.save(cart);
         });
 
-        return orderMapper.toResponse(orderRepo.save(order));
+        OrderEntity savedOrder = orderRepo.save(order);
+        domainNotificationService.notifyOrderConfirmedAndCheckLowStock(savedOrder, updatedInventories);
+        return orderMapper.toResponse(savedOrder);
     }
 
     @Override

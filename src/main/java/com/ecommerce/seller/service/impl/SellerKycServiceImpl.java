@@ -6,6 +6,7 @@ import com.ecommerce.auth.repository.RoleRepo;
 import com.ecommerce.auth.repository.UserRepo;
 import com.ecommerce.common.exception.BadRequestException;
 import com.ecommerce.common.exception.ResourceNotFoundException;
+import com.ecommerce.notification.service.DomainNotificationService;
 import com.ecommerce.security.SecurityUtils;
 import com.ecommerce.seller.dto.SellerKycResponse;
 import com.ecommerce.seller.dto.SellerKycSubmissionRequest;
@@ -33,6 +34,7 @@ public class SellerKycServiceImpl implements SellerKycService {
     private final RoleRepo roleRepo;
     private final SecurityUtils securityUtils;
     private final SellerKycMapper sellerKycMapper;
+    private final DomainNotificationService domainNotificationService;
 
     @Override
     @Transactional(readOnly = true)
@@ -246,6 +248,7 @@ public class SellerKycServiceImpl implements SellerKycService {
         }
 
         SellerKycEntity saved = sellerKycRepo.save(kyc);
+        domainNotificationService.notifyKycDecision(saved, step, request.getRejectionReason());
         return sellerKycMapper.toResponse(saved);
     }
 

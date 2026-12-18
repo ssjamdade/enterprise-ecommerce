@@ -5,6 +5,7 @@ import com.ecommerce.cart.repository.CartRepo;
 import com.ecommerce.common.exception.BadRequestException;
 import com.ecommerce.common.exception.ResourceNotFoundException;
 import com.ecommerce.mapper.PaymentMapper;
+import com.ecommerce.notification.service.DomainNotificationService;
 import com.ecommerce.order.entity.OrderEntity;
 import com.ecommerce.order.entity.OrderItemEntity;
 import com.ecommerce.order.repo.OrderRepo;
@@ -30,6 +31,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Slf4j
 @Service
@@ -43,6 +46,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final InventoryRepo inventoryRepo;
     private final PaymentMapper paymentMapper;
     private final CartRepo cartRepo;
+    private final DomainNotificationService domainNotificationService;
 
     @Value("${razorpay.key-id}")
     private String razorpayKeyId;
@@ -175,11 +179,13 @@ public class PaymentServiceImpl implements PaymentService {
             order.setPaymentStatus(OrderEntity.PaymentStatus.PAID);
             order.setStatus(OrderEntity.OrderStatus.CONFIRMED);
 
-            finalizeInventory(order);
+            List<InventoryEntity> updatedInventories = finalizeInventory(order);
             clearUserCart(order);
 
             paymentRepo.save(payment);
             orderRepo.save(order);
+
+            domainNotificationService.notifyOrderConfirmedAndCheckLowStock(order, updatedInventories);
 
             return paymentMapper.toResponse(payment);
 
@@ -259,11 +265,13 @@ public class PaymentServiceImpl implements PaymentService {
         order.setPaymentStatus(OrderEntity.PaymentStatus.PAID);
         order.setStatus(OrderEntity.OrderStatus.CONFIRMED);
 
-        finalizeInventory(order);
+        List<InventoryEntity> updatedInventories = finalizeInventory(order);
         clearUserCart(order);
 
         paymentRepo.save(payment);
         orderRepo.save(order);
+
+        domainNotificationService.notifyOrderConfirmedAndCheckLowStock(order, updatedInventories);
     }
 
     private void handlePaymentFailed(JSONObject event) {
@@ -296,6 +304,8 @@ public class PaymentServiceImpl implements PaymentService {
 
         paymentRepo.save(payment);
         orderRepo.save(order);
+
+        domainNotificationService.notifyOrderStatusChange(order);
     }
 
     private void releaseInventory(OrderEntity order) {
@@ -315,7 +325,8 @@ public class PaymentServiceImpl implements PaymentService {
         }
     }
 
-    private void finalizeInventory(OrderEntity order) {
+    private List<InventoryEntity> finalizeInventory(OrderEntity order) {
+        List<InventoryEntity> updated = new ArrayList<>();
 
         for (OrderItemEntity item : order.getItems()) {
 
@@ -334,8 +345,9 @@ public class PaymentServiceImpl implements PaymentService {
                     inventory.getReservedQuantity() - quantity
             );
 
-            inventoryRepo.save(inventory);
+            updated.add(inventoryRepo.save(inventory));
         }
+        return updated;
     }
 
     private void clearUserCart(OrderEntity order) {
